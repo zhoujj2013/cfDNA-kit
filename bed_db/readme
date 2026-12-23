@@ -1,0 +1,6 @@
+enhancer.bed EnhancerDB中所有的enhancer区域
+enhancer.immune.bed EnhancerDB中免疫细胞的enhancer区域
+enhancer.skin.bed EnhancerDB中皮肤细胞的enhancer区域
+hg38_1Mb_windows.bed 全基因组1Mb间隔划分区域
+hg38_100kb_windows.bed 全基因组100k间隔划分区域
+gencode.v50.promoters.tss_2K.bed 所有TSS位点上下游2000bp的范围算作promoter
