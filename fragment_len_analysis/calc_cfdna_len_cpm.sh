@@ -2,16 +2,16 @@
 set -euo pipefail
 
 if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
-  echo "用法: $0 <bam.lst> [output.tsv]" >&2
-  echo "  bam.lst:     第1列为样本名，第2列为BAM路径（Tab或空格分隔，自动忽略空行和#注释）" >&2
-  echo "  output.tsv:  输出文件路径（省略时输出到标准输出 stdout）" >&2
-  echo "可选环境变量:" >&2
-  echo "  THREADS       samtools 线程数（默认: 8）" >&2
-  echo "  MIN_MAPQ      最小比对质量 MAPQ（默认: 0；cfDNA 分析常用 20 或 30）" >&2
-  echo "  REQ_FLAGS     samtools -f（默认: 67，即 paired + proper pair + R1）" >&2
-  echo "  EXCL_FLAGS    samtools -F（默认: 3852，排除 unmapped/mate unmapped/secondary/QC-fail/duplicate/supplementary）" >&2
-  echo "  EXCLUDE_CHRS  排除的染色体，逗号分隔（默认: 空；例如 chrM,MT）" >&2
-  echo "  DENOM         CPM 分母: all（默认，全部有效fragments）或 range（仅50-300 bp）" >&2
+  echo "Usage: $0 <bam.lst> [output.tsv]" >&2
+  echo "  bam.lst:     col 1: sample name, col 2: BAM path (tab- or space-delimited; blank lines and # comments ignored)" >&2
+  echo "  output.tsv:  output file path (writes to stdout if omitted)" >&2
+  echo "Optional environment variables:" >&2
+  echo "  THREADS       Number of samtools threads (default: 8)" >&2
+  echo "  MIN_MAPQ      Minimum mapping quality MAPQ (default: 0; 20 or 30 is commonly used for cfDNA)" >&2
+  echo "  REQ_FLAGS     samtools -f (default: 67, i.e., paired + proper pair + R1)" >&2
+  echo "  EXCL_FLAGS    samtools -F (default: 3852, excluding unmapped/mate unmapped/secondary/QC-fail/duplicate/supplementary)" >&2
+  echo "  EXCLUDE_CHRS  Comma-separated chromosomes to exclude (default: empty; e.g., chrM,MT)" >&2
+  echo "  DENOM         CPM denominator: all (default, all valid fragments) or range (50-300 bp only)" >&2
   exit 1
 fi
 
@@ -25,31 +25,31 @@ excl_flags="${EXCL_FLAGS-3852}"
 exclude_chrs="${EXCLUDE_CHRS-}"
 denom_mode="${DENOM-all}"
 
-# 依赖与参数校验
+# Dependency and argument validation
 for cmd in samtools cut awk; do
   if ! command -v "$cmd" >/dev/null 2>&1; then
-    echo "错误: 未找到命令 $cmd" >&2
+    echo "Error: required command not found: $cmd" >&2
     exit 1
   fi
 done
 
 if [ ! -f "$bam_list" ]; then
-  echo "错误: 找不到输入列表文件: $bam_list" >&2
+  echo "Error: input list file not found: $bam_list" >&2
   exit 1
 fi
 
 if ! [[ "$threads" =~ ^[1-9][0-9]*$ ]]; then
-  echo "错误: THREADS 必须是正整数: $threads" >&2
+  echo "Error: THREADS must be a positive integer: $threads" >&2
   exit 1
 fi
 
 if ! [[ "$min_mapq" =~ ^[0-9]+$ ]]; then
-  echo "错误: MIN_MAPQ 必须是非负整数: $min_mapq" >&2
+  echo "Error: MIN_MAPQ must be a non-negative integer: $min_mapq" >&2
   exit 1
 fi
 
 if [ "$denom_mode" != "all" ] && [ "$denom_mode" != "range" ]; then
-  echo "错误: DENOM 仅支持 all 或 range: $denom_mode" >&2
+  echo "Error: DENOM only supports 'all' or 'range': $denom_mode" >&2
   exit 1
 fi
 
@@ -68,9 +68,9 @@ processed=0
 failed=0
 
 while IFS= read -r line || [ -n "$line" ]; do
-  # 兼容 Windows 换行符 \r
+  # Strip Windows CRLF (\r)
   line="${line%$'\r'}"
-  # 跳过空行和 # 注释行
+  # Skip blank lines and # comment lines
   trimmed="${line#"${line%%[![:space:]]*}"}"
   [[ -z "$trimmed" || "$trimmed" == \#* ]] && continue
 
@@ -85,18 +85,18 @@ while IFS= read -r line || [ -n "$line" ]; do
   fi
 
   if [ -z "${sample:-}" ] || [ -z "${bam:-}" ]; then
-    echo "警告: 跳过格式不完整的行: $line" >&2
+    echo "Warning: skipping malformed line: $line" >&2
     failed=$((failed + 1))
     continue
   fi
 
   if [ ! -f "$bam" ]; then
-    echo "警告: 找不到 BAM 文件 ($sample): $bam" >&2
+    echo "Warning: BAM file not found ($sample): $bam" >&2
     failed=$((failed + 1))
     continue
   fi
 
-  echo "[处理中] $sample -> $bam" >&2
+  echo "[Processing] $sample -> $bam" >&2
 
   if row="$(samtools view -@ "$threads" -f "$req_flags" -F "$excl_flags" -q "$min_mapq" "$bam" \
     | cut -f3,7,9 \
@@ -146,19 +146,18 @@ while IFS= read -r line || [ -n "$line" ]; do
     printf "%s\n" "$row" >&3
     processed=$((processed + 1))
   else
-    echo "警告: 处理失败 ($sample): $bam" >&2
+    echo "Warning: processing failed ($sample): $bam" >&2
     failed=$((failed + 1))
   fi
 done < "$bam_list"
 
 exec 3>&-
 
-echo "完成: 成功 ${processed} 个样本，失败 ${failed} 个样本。" >&2
+echo "Finished: ${processed} succeeded, ${failed} failed." >&2
 if [ -n "$out_tsv" ]; then
-  echo "结果已写入: $out_tsv" >&2
+  echo "Output written to: $out_tsv" >&2
 fi
 
 if [ "$failed" -gt 0 ]; then
   exit 1
 fi
-
